@@ -1,0 +1,68 @@
+version: "3.9"
+
+services:
+  db:
+    image: postgres:16
+    container_name: bank-db
+    environment:
+      POSTGRES_DB: nttdatadb
+      POSTGRES_USER: nttdatausr
+      POSTGRES_PASSWORD: nttdatapwd
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./infra/db/init:/docker-entrypoint-initdb.d
+      - pgdata:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    container_name: bank-rabbit
+    ports:
+      - "5672:5672" 
+      - "15672:15672"
+    restart: unless-stopped
+
+  customers-microservice:
+    build: ./micro-services/customers-microservice
+    container_name: customers-microservice
+    environment:
+      # SPRING_PROFILES_ACTIVE: docker
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/nttdatadb
+      SPRING_DATASOURCE_USERNAME: nttdatausr
+      SPRING_DATASOURCE_PASSWORD: nttdatapwd
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      APP_EVENTS_EXCHANGE: customers.exchange
+      APP_EVENTS_ROUTINGKEY: customers.created
+      APP_EVENTS_QUEUE: customers.created.queue
+      SERVER_PORT: 8081
+    ports:
+      - "8081:8081"
+    depends_on:
+      - db
+      - rabbitmq
+    restart: unless-stopped
+
+  accounts-service:
+    build: ./micro-services/accounts-microservice
+    container_name: accounts-service
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/nttdatadb
+      SPRING_DATASOURCE_USERNAME: nttdatausr
+      SPRING_DATASOURCE_PASSWORD: nttdatapwd
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      APP_EVENTS_EXCHANGE: customers.exchange
+      APP_EVENTS_ROUTINGKEY: customers.created
+      APP_EVENTS_QUEUE: customers.created.queue
+      SERVER_PORT: 8082
+    ports:
+      - "8082:8082"
+    depends_on:
+      - db
+      - rabbitmq
+    restart: unless-stopped
+
+volumes:
+  pgdata:
